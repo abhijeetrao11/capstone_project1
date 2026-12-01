@@ -1,0 +1,165 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  EMERGENCY_USER
+  AREA_ADMIN
+  MAIN_ADMIN
+}
+
+enum DeliveryStatus {
+  QUEUED
+  MESH_FORWARDED
+  SENT_ONLINE
+  DELIVERED
+  ACKNOWLEDGED
+  EXPIRED
+}
+
+enum AcknowledgementStatus {
+  PENDING
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+enum SyncType {
+  UPLOAD
+  DOWNLOAD
+  BIDIRECTIONAL
+}
+
+enum SyncStatus {
+  SUCCESS
+  PARTIAL
+  FAILED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  role         UserRole @default(EMERGENCY_USER)
+  areaCode     String?  @map("area_code")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  devices          Device[]
+  sentAlerts       SosAlert[]            @relation("UserSentAlerts")
+  acknowledgements AlertAcknowledgement[]
+  auditLogs        AuditLog[]
+
+  @@map("users")
+}
+
+model Device {
+  id              String   @id @default(uuid())
+  deviceId        String   @unique @map("device_id")
+  deviceName      String   @map("device_name")
+  publicKey       String   @map("public_key")
+  role            UserRole @default(EMERGENCY_USER)
+  areaCode        String?  @map("area_code")
+  deviceTokenHash String?  @map("device_token_hash")
+  isAuthorized    Boolean  @default(true) @map("is_authorized")
+  userId          String?  @map("user_id")
+  lastSeenAt      DateTime @default(now()) @map("last_seen_at")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  user  User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  syncs DeviceSync[]
+
+  @@index([role])
+  @@index([areaCode])
+  @@map("devices")
+}
+
+model SosAlert {
+  id                    String                @id @default(uuid())
+  alertId               String                @unique @map("alert_id")
+  senderId              String                @map("sender_id")
+  senderUserId          String?               @map("sender_user_id")
+  relayedByDeviceId     String?               @map("relayed_by_device_id")
+  encryptedPayload      String                @map("encrypted_payload")
+  senderSignature       String?               @map("sender_signature")
+  message               String
+  latitude              Float
+  longitude             Float
+  locationAccuracy      Float?                @map("location_accuracy")
+  areaCode              String?               @map("area_code")
+  createdTimestamp      DateTime              @map("created_timestamp")
+  receivedTimestamp     DateTime              @default(now()) @map("received_timestamp")
+  hopCount              Int                   @default(0) @map("hop_count")
+  deliveryStatus        DeliveryStatus        @default(DELIVERED) @map("delivery_status")
+  acknowledgementStatus AcknowledgementStatus @default(PENDING) @map("acknowledgement_status")
+  expirationTimestamp   DateTime              @map("expiration_timestamp")
+  updatedAt             DateTime              @updatedAt @map("updated_at")
+
+  senderUser      User?                  @relation("UserSentAlerts", fields: [senderUserId], references: [id], onDelete: SetNull)
+  acknowledgements AlertAcknowledgement[]
+
+  @@index([senderId])
+  @@index([acknowledgementStatus])
+  @@index([deliveryStatus])
+  @@index([areaCode])
+  @@index([createdTimestamp])
+  @@index([expirationTimestamp])
+  @@map("sos_alerts")
+}
+
+model AlertAcknowledgement {
+  id                   String   @id @default(uuid())
+  alertId              String   @map("alert_id")
+  acknowledgedByUserId String   @map("acknowledged_by_user_id")
+  acknowledgedByRole   UserRole @map("acknowledged_by_role")
+  notes                String?
+  acknowledgedAt       DateTime @default(now()) @map("acknowledged_at")
+
+  alert            SosAlert @relation(fields: [alertId], references: [alertId], onDelete: Cascade)
+  acknowledgedBy   User     @relation(fields: [acknowledgedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([alertId])
+  @@map("alert_acknowledgements")
+}
+
+model DeviceSync {
+  id                  String     @id @default(uuid())
+  deviceId            String     @map("device_id")
+  syncType            SyncType   @default(BIDIRECTIONAL) @map("sync_type")
+  uploadedCount       Int        @default(0) @map("uploaded_count")
+  duplicatesSkipped   Int        @default(0) @map("duplicates_skipped")
+  pendingAcksReturned Int        @default(0) @map("pending_acks_returned")
+  status              SyncStatus @default(SUCCESS)
+  syncedAt            DateTime   @default(now()) @map("synced_at")
+
+  device Device @relation(fields: [deviceId], references: [deviceId], onDelete: Cascade)
+
+  @@index([deviceId])
+  @@index([syncedAt])
+  @@map("device_syncs")
+}
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  actorUserId   String?  @map("actor_user_id")
+  actorDeviceId String?  @map("actor_device_id")
+  action        String
+  resourceType  String   @map("resource_type")
+  resourceId    String?  @map("resource_id")
+  details       Json?
+  ipAddress     String?  @map("ip_address")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  actorUser User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

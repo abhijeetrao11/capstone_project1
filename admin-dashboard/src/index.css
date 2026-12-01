@@ -1,0 +1,8 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+/* Custom dark scrollbar and map container sizing */
+.leaflet-container {
+  background: #0f172a;
+  font-family: inherit;
+}

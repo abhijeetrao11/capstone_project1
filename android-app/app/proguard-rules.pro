@@ -1,0 +1,3 @@
+-keepattributes Signature,InnerClasses,EnclosingMethod
+-keep class com.disastermesh.app.network.** { *; }
+-keep class com.disastermesh.app.ble.** { *; }

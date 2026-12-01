@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">DisasterMesh</string>
+    <string name="relay_channel_name">DisasterMesh BLE Relay</string>
+    <string name="relay_channel_description">Keeps Bluetooth Low Energy SOS scanning and multi-hop relay active.</string>
+</resources>
